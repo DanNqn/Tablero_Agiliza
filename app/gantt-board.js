@@ -86,13 +86,47 @@ function taskVisible(task, fromMonth) {
   return last >= from;
 }
 
-function filterProjects(projects, fromMonth) {
+function assigneeName(task) {
+  return typeof task.assignee === "string" ? task.assignee.trim() : "";
+}
+
+function taskMatchesAssignee(task, assignee) {
+  if (!assignee || assignee === "all") return true;
+  const name = assigneeName(task);
+  if (assignee === "none") return !name;
+  return name === assignee;
+}
+
+function filterProjects(projects, fromMonth, assignee) {
   return projects
     .map((project) => ({
       ...project,
-      tasks: (project.tasks || []).filter((task) => taskVisible(task, fromMonth)),
+      tasks: (project.tasks || []).filter(
+        (task) => taskVisible(task, fromMonth) && taskMatchesAssignee(task, assignee)
+      ),
     }))
     .filter((project) => project.tasks.length > 0);
+}
+
+function collectAssignees(projects) {
+  const names = new Set();
+  for (const project of projects || []) {
+    for (const task of project.tasks || []) {
+      const name = assigneeName(task);
+      if (name) names.add(name);
+    }
+  }
+  return [...names].sort((left, right) => left.localeCompare(right, "es"));
+}
+
+function emptyFilterMessage(fromMonth, assignee) {
+  if (fromMonth && assignee && assignee !== "all") {
+    return "No hay tareas de ese responsable desde ese mes en adelante.";
+  }
+  if (assignee && assignee !== "all") {
+    return "No hay tareas de ese responsable.";
+  }
+  return "No hay tareas desde ese mes en adelante.";
 }
 
 function daysBetween(start, end) {
@@ -315,8 +349,8 @@ function renderNarrow(project, days, start, dayWidth) {
   `;
 }
 
-function renderBoard(board, data, fromMonth) {
-  const projects = filterProjects(data.projects || [], fromMonth);
+function renderBoard(board, data, fromMonth, assignee) {
+  const projects = filterProjects(data.projects || [], fromMonth, assignee);
   const range = collectRange(projects.length ? projects : data.projects || [], fromMonth);
   const days = daysBetween(range.start, range.end);
 
@@ -325,7 +359,7 @@ function renderBoard(board, data, fromMonth) {
   board.style.setProperty("--day", `${dayWidth}px`);
 
   if (!projects.length) {
-    board.innerHTML = `<p class="empty">No hay tareas desde ese mes en adelante.</p>`;
+    board.innerHTML = `<p class="empty">${escapeHtml(emptyFilterMessage(fromMonth, assignee))}</p>`;
     return;
   }
 
@@ -364,24 +398,65 @@ export default function GanttBoard() {
     const board = root.querySelector("#board");
     const fromMonthInput = root.querySelector("#from-month");
     const clearMonth = root.querySelector("#clear-month");
+    const assigneeSelect = root.querySelector("#assignee");
     let boardData = null;
 
     function currentMonth() {
       return fromMonthInput.value || "";
     }
 
+    function currentAssignee() {
+      return assigneeSelect.value || "all";
+    }
+
+    function assigneeLabel(assignee) {
+      if (!assignee || assignee === "all") return "Todas las tareas";
+      if (assignee === "none") return "Tareas sin responsable";
+      return assignee;
+    }
+
+    function fillAssignees(projects) {
+      const previous = currentAssignee();
+      const names = collectAssignees(projects);
+      assigneeSelect.replaceChildren();
+
+      const allOption = document.createElement("option");
+      allOption.value = "all";
+      allOption.textContent = "Todas las tareas";
+      assigneeSelect.append(allOption);
+
+      const noneOption = document.createElement("option");
+      noneOption.value = "none";
+      noneOption.textContent = "Tareas sin responsable";
+      assigneeSelect.append(noneOption);
+
+      for (const name of names) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        assigneeSelect.append(option);
+      }
+
+      if (previous === "all" || previous === "none" || names.includes(previous)) {
+        assigneeSelect.value = previous;
+      } else {
+        assigneeSelect.value = "all";
+      }
+    }
+
     function showBoard() {
       if (!boardData) return;
       const fromMonth = currentMonth();
-      const projects = filterProjects(boardData.projects || [], fromMonth);
+      const assignee = currentAssignee();
+      const projects = filterProjects(boardData.projects || [], fromMonth, assignee);
       const count = projects.length;
       const taskCount = projects.reduce((sum, project) => sum + project.tasks.length, 0);
       const rangeText = fromMonth
         ? `Desde ${fromMonth} en adelante`
         : "Todos los meses con tareas";
       status.hidden = false;
-      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText}. El Gantt muestra todos los meses del rango. Sin fecha de entrega no se dibuja la barra.`;
-      renderBoard(board, boardData, fromMonth);
+      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText} · ${assigneeLabel(assignee)}. El Gantt muestra todos los meses del rango. Sin fecha de entrega no se dibuja la barra.`;
+      renderBoard(board, boardData, fromMonth, assignee);
       board.hidden = false;
     }
 
@@ -406,6 +481,7 @@ export default function GanttBoard() {
         }
 
         boardData = data;
+        fillAssignees(boardData.projects || []);
         showBoard();
       } catch (error) {
         board.hidden = true;
@@ -419,6 +495,7 @@ export default function GanttBoard() {
     }
 
     const onMonth = () => showBoard();
+    const onAssignee = () => showBoard();
     const onClear = () => {
       fromMonthInput.value = "";
       showBoard();
@@ -426,12 +503,14 @@ export default function GanttBoard() {
 
     reloadButton.addEventListener("click", loadBoard);
     fromMonthInput.addEventListener("change", onMonth);
+    assigneeSelect.addEventListener("change", onAssignee);
     clearMonth.addEventListener("click", onClear);
     loadBoard();
 
     return () => {
       reloadButton.removeEventListener("click", loadBoard);
       fromMonthInput.removeEventListener("change", onMonth);
+      assigneeSelect.removeEventListener("change", onAssignee);
       clearMonth.removeEventListener("click", onClear);
     };
   }, []);
@@ -464,7 +543,14 @@ export default function GanttBoard() {
         <button type="button" id="clear-month">
           Ver todos los meses
         </button>
-        <p>Muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango.</p>
+        <label>
+          Responsable
+          <select id="assignee" defaultValue="all">
+            <option value="all">Todas las tareas</option>
+            <option value="none">Tareas sin responsable</option>
+          </select>
+        </label>
+        <p>Daniel, elegí un mes, un responsable, o los dos. Los responsables salen de los datos actuales. El mes muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango.</p>
       </div>
 
       <p className="notice" id="notice" hidden />

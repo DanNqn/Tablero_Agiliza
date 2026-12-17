@@ -273,13 +273,15 @@ button:disabled { opacity: 0.65; cursor: wait; }
   text-transform: uppercase;
 }
 
-.filters input {
+.filters input,
+.filters select {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   color: var(--ink);
   font: inherit;
   padding: 10px 12px;
+  min-width: 220px;
 }
 
 .filters p {
@@ -345,7 +347,7 @@ button:disabled { opacity: 0.65; cursor: wait; }
   .actions { align-items: stretch; width: 100%; }
   button { width: 100%; }
   .filters { align-items: stretch; }
-  .filters label, .filters input { width: 100%; }
+  .filters label, .filters input, .filters select { width: 100%; }
   h1 { font-size: 32px; }
 
   .desktop-gantt { display: none; }
