@@ -10,13 +10,6 @@ El cliente de Asana corre solo en el servidor y lee `process.env.ASANA_ACCESS_TO
 
 El token no se envía al navegador y no se escribe en el código ni en este repositorio.
 
-Definilo en el entorno del proceso, por ejemplo:
-
-```bash
-export ASANA_ACCESS_TOKEN
-npm start
-```
-
 Si la variable no está definida, el tablero muestra datos de ejemplo, marcados como tales, y avisa que falta conectar Asana.
 
 No hay login propio ni base de datos.
@@ -24,8 +17,9 @@ No hay login propio ni base de datos.
 ## Arranque
 
 ```bash
+npm install
 npm run build
 npm start
 ```
 
-El servidor escucha en `http://127.0.0.1:4173`, o en el puerto de `PORT`.
+En desarrollo también se puede usar `npm run dev`. El servidor de Next escucha el puerto de `PORT`, o el 3000 si no está definido.
