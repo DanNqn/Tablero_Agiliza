@@ -550,7 +550,7 @@ export default function GanttBoard() {
             <option value="none">Tareas sin responsable</option>
           </select>
         </label>
-        <p>Daniel, elegí un mes, un responsable, o los dos. Los responsables salen de los datos actuales. El mes muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango.</p>
+        <p>Daniel, elegí un mes, un responsable, o los dos. Los responsables salen de los datos actuales. El mes muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango. No se muestran los proyectos en espera, finalizados o descartados. Si un proyecto no tiene estado, sigue visible.</p>
       </div>
 
       <p className="notice" id="notice" hidden />
