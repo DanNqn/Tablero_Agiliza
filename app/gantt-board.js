@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DAY_WIDTH = 28;
+const COMPACT_DAY_WIDTH = 16;
 
 function todayKey() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -45,19 +46,26 @@ function weekday(key) {
   return parseDay(key).getUTCDay();
 }
 
-function collectRange(projects) {
+function collectRange(projects, fromMonth) {
   const today = todayKey();
-  let min = today;
-  let max = today;
+  let min = fromMonth ? `${fromMonth}-01` : today;
+  let max = fromMonth ? `${fromMonth}-01` : today;
 
   for (const project of projects) {
     for (const task of project.tasks || []) {
       for (const key of [task.start, task.due]) {
         if (!key) continue;
-        if (key < min) min = key;
+        if (!fromMonth && key < min) min = key;
+        if (fromMonth && key >= `${fromMonth}-01` && key < min) min = key;
         if (key > max) max = key;
       }
     }
+  }
+
+  if (fromMonth) {
+    const monthStart = `${fromMonth}-01`;
+    if (min < monthStart) min = monthStart;
+    if (max < monthStart) max = monthStart;
   }
 
   const startMonth = `${min.slice(0, 7)}-01`;
@@ -66,10 +74,25 @@ function collectRange(projects) {
     .toISOString()
     .slice(0, 10);
 
-  return {
-    start: startMonth < addDays(min, -2) ? startMonth : addDays(min, -2),
-    end: endMonth > addDays(max, 2) ? endMonth : addDays(max, 2),
-  };
+  return { start: startMonth, end: endMonth };
+}
+
+function taskVisible(task, fromMonth) {
+  if (!fromMonth) return true;
+  const from = `${fromMonth}-01`;
+  const dates = [task.start, task.due].filter(Boolean);
+  if (!dates.length) return true;
+  const last = dates.reduce((latest, key) => (key > latest ? key : latest));
+  return last >= from;
+}
+
+function filterProjects(projects, fromMonth) {
+  return projects
+    .map((project) => ({
+      ...project,
+      tasks: (project.tasks || []).filter((task) => taskVisible(task, fromMonth)),
+    }))
+    .filter((project) => project.tasks.length > 0);
 }
 
 function daysBetween(start, end) {
@@ -102,12 +125,13 @@ function dayClass(day, today) {
   return classes.join(" ");
 }
 
-function renderDays(days, withNumbers) {
+function renderDays(days, withNumbers, dayWidth) {
   const today = todayKey();
   return days
     .map((day) => {
-      const label = withNumbers ? String(parseDay(day).getUTCDate()) : "";
-      return `<div class="${dayClass(day, today)}">${label}</div>`;
+      const number = parseDay(day).getUTCDate();
+      const show = withNumbers && (dayWidth >= 16 || number === 1 || number % 7 === 1);
+      return `<div class="${dayClass(day, today)}">${show ? number : ""}</div>`;
     })
     .join("");
 }
@@ -115,33 +139,49 @@ function renderDays(days, withNumbers) {
 function renderMark(task, start) {
   const from = task.start;
   const to = task.due;
-  if (!from && !to) return "";
   if (from && to) {
     const leftDay = from < to ? from : to;
     const rightDay = from < to ? to : from;
     const left = offsetOf(leftDay, start);
     const span = offsetOf(rightDay, start) - left + 1;
-    return `<div class="bar" style="left:${left * DAY_WIDTH + 4}px;width:${Math.max(16, span * DAY_WIDTH - 8)}px"></div>`;
+    const dayWidth = task.dayWidth || DAY_WIDTH;
+    return `<div class="bar" data-start="${escapeHtml(leftDay)}" data-due="${escapeHtml(rightDay)}" style="left:${left * dayWidth + 2}px;width:${Math.max(8, span * dayWidth - 4)}px"></div>`;
   }
-  const day = from || to;
-  const left = offsetOf(day, start);
-  const kind = to && !from ? "due" : "start";
-  return `<div class="mark ${kind}" style="left:${left * DAY_WIDTH + 6}px;width:16px"></div>`;
+  return "";
 }
 
-function renderTrack(task, days, start, withNumbers) {
-  const first = parseDay(days[0]);
-  const month = `${MONTHS[first.getUTCMonth()]} ${String(first.getUTCFullYear()).slice(2)}`;
+function renderMonthLabels(days, dayWidth) {
+  const bands = [];
+  let index = 0;
+  while (index < days.length) {
+    const month = days[index].slice(0, 7);
+    let count = 0;
+    while (index + count < days.length && days[index + count].slice(0, 7) === month) count += 1;
+    const date = parseDay(days[index]);
+    const label = `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+    bands.push(`<div class="month-band" style="width:${count * dayWidth}px"><span class="month-label">${label}</span></div>`);
+    index += count;
+  }
+  return `<div class="month-row">${bands.join("")}</div>`;
+}
+
+function renderTrack(task, days, start, withNumbers, dayWidth) {
   return `
     <div class="track">
-      ${withNumbers ? `<div class="month">${month}</div>` : ""}
-      <div class="days">${renderDays(days, withNumbers)}</div>
-      ${withNumbers ? "" : renderMark(task, start)}
+      ${withNumbers ? renderMonthLabels(days, dayWidth) : ""}
+      <div class="days">${renderDays(days, withNumbers, dayWidth)}</div>
+      ${withNumbers ? "" : renderMark({ ...task, dayWidth }, start)}
     </div>
   `;
 }
 
-function renderDesktop(project, days, start, sourceLabel) {
+function formatStart(task) {
+  const date = formatDay(task.start);
+  if (!task.startFromCreation) return date;
+  return `${date}<span class="badge">Desde la creación</span>`;
+}
+
+function renderDesktop(project, days, start, sourceLabel, dayWidth) {
   const count = project.tasks.length;
   const workspace = project.workspace ? ` · ${escapeHtml(project.workspace)}` : "";
   const rows = count
@@ -152,9 +192,9 @@ function renderDesktop(project, days, start, sourceLabel) {
             <div class="row">
               <div class="task-name">${escapeHtml(task.name)}${noDates ? '<span class="badge">Sin fechas</span>' : ""}</div>
               <div>${escapeHtml(task.assignee || "Sin responsable")}</div>
-              <div>${formatDay(task.start)}</div>
+              <div>${formatStart(task)}</div>
               <div>${formatDay(task.due)}</div>
-              <div class="chart-cell">${renderTrack(task, days, start, false)}</div>
+              <div class="chart-cell">${renderTrack(task, days, start, false, dayWidth)}</div>
             </div>
           `;
         })
@@ -168,7 +208,7 @@ function renderDesktop(project, days, start, sourceLabel) {
         <div>Responsable</div>
         <div>Inicio</div>
         <div>Entrega</div>
-        <div class="chart-cell">${renderTrack({ start: null, due: null }, days, start, true)}</div>
+        <div class="chart-cell">${renderTrack({ start: null, due: null }, days, start, true, dayWidth)}</div>
       </div>
       ${rows}
     </div>
@@ -176,7 +216,7 @@ function renderDesktop(project, days, start, sourceLabel) {
   `;
 }
 
-function renderNarrow(project, days, start) {
+function renderNarrow(project, days, start, dayWidth) {
   const cards = project.tasks
     .map((task) => {
       const noDates = !task.start && !task.due;
@@ -185,7 +225,7 @@ function renderNarrow(project, days, start) {
           <h3>${escapeHtml(task.name)}</h3>
           ${noDates ? '<span class="badge">Sin fechas</span>' : ""}
           <p><span>Responsable</span>${escapeHtml(task.assignee || "Sin responsable")}</p>
-          <p><span>Inicio</span>${formatDay(task.start)}</p>
+          <p><span>Inicio</span>${formatStart(task)}</p>
           <p><span>Entrega</span>${formatDay(task.due)}</p>
         </article>
       `;
@@ -197,7 +237,7 @@ function renderNarrow(project, days, start) {
       (task) => `
         <div class="narrow-row">
           <div class="mini-name">${escapeHtml(task.name)}</div>
-          ${renderTrack(task, days, start, false)}
+          ${renderTrack(task, days, start, false, dayWidth)}
         </div>
       `
     )
@@ -213,7 +253,7 @@ function renderNarrow(project, days, start) {
           ? `<div class="narrow-chart">
               <div class="narrow-row head">
                 <div class="mini-name">Día</div>
-                ${renderTrack({ start: null, due: null }, days, start, true)}
+                ${renderTrack({ start: null, due: null }, days, start, true, dayWidth)}
               </div>
               ${chartRows}
             </div>`
@@ -223,16 +263,17 @@ function renderNarrow(project, days, start) {
   `;
 }
 
-function renderBoard(board, data) {
-  const projects = data.projects || [];
-  const range = collectRange(projects);
+function renderBoard(board, data, fromMonth) {
+  const projects = filterProjects(data.projects || [], fromMonth);
+  const range = collectRange(projects.length ? projects : data.projects || [], fromMonth);
   const days = daysBetween(range.start, range.end);
 
+  const dayWidth = days.length > 40 ? COMPACT_DAY_WIDTH : DAY_WIDTH;
   board.style.setProperty("--days", String(days.length));
-  board.style.setProperty("--day", `${DAY_WIDTH}px`);
+  board.style.setProperty("--day", `${dayWidth}px`);
 
   if (!projects.length) {
-    board.innerHTML = `<p class="empty">No hay proyectos para mostrar.</p>`;
+    board.innerHTML = `<p class="empty">No hay tareas desde ese mes en adelante.</p>`;
     return;
   }
 
@@ -248,8 +289,8 @@ function renderBoard(board, data) {
             <h2>${escapeHtml(project.name)}</h2>
             <p class="project-meta">${sourceLabel} · ${count} ${count === 1 ? "tarea" : "tareas"}${workspace}</p>
           </div>
-          ${renderDesktop(project, days, range.start, sourceLabel)}
-          ${renderNarrow(project, days, range.start)}
+          ${renderDesktop(project, days, range.start, sourceLabel, dayWidth)}
+          ${renderNarrow(project, days, range.start, dayWidth)}
         </article>
       `;
     })
@@ -269,6 +310,28 @@ export default function GanttBoard() {
     const status = root.querySelector("#status");
     const errorBox = root.querySelector("#error");
     const board = root.querySelector("#board");
+    const fromMonthInput = root.querySelector("#from-month");
+    const clearMonth = root.querySelector("#clear-month");
+    let boardData = null;
+
+    function currentMonth() {
+      return fromMonthInput.value || "";
+    }
+
+    function showBoard() {
+      if (!boardData) return;
+      const fromMonth = currentMonth();
+      const projects = filterProjects(boardData.projects || [], fromMonth);
+      const count = projects.length;
+      const taskCount = projects.reduce((sum, project) => sum + project.tasks.length, 0);
+      const rangeText = fromMonth
+        ? `Desde ${fromMonth} en adelante`
+        : "Todos los meses con tareas";
+      status.hidden = false;
+      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText}. El Gantt muestra todos los meses del rango. Si falta la fecha de inicio, se usa la fecha de creación. Sin fecha de entrega no se dibuja la barra.`;
+      renderBoard(board, boardData, fromMonth);
+      board.hidden = false;
+    }
 
     async function loadBoard() {
       reloadButton.disabled = true;
@@ -290,10 +353,8 @@ export default function GanttBoard() {
           notice.textContent = data.notice;
         }
 
-        const count = (data.projects || []).length;
-        status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · Se muestran las tareas incompletas. Las tareas sin fecha quedan visibles y no se les inventa un día.`;
-        renderBoard(board, data);
-        board.hidden = false;
+        boardData = data;
+        showBoard();
       } catch (error) {
         board.hidden = true;
         status.hidden = true;
@@ -305,11 +366,21 @@ export default function GanttBoard() {
       }
     }
 
+    const onMonth = () => showBoard();
+    const onClear = () => {
+      fromMonthInput.value = "";
+      showBoard();
+    };
+
     reloadButton.addEventListener("click", loadBoard);
+    fromMonthInput.addEventListener("change", onMonth);
+    clearMonth.addEventListener("click", onClear);
     loadBoard();
 
     return () => {
       reloadButton.removeEventListener("click", loadBoard);
+      fromMonthInput.removeEventListener("change", onMonth);
+      clearMonth.removeEventListener("click", onClear);
     };
   }, []);
 
@@ -332,6 +403,17 @@ export default function GanttBoard() {
           </p>
         </div>
       </header>
+
+      <div className="filters">
+        <label>
+          Desde el mes
+          <input id="from-month" type="month" />
+        </label>
+        <button type="button" id="clear-month">
+          Ver todos los meses
+        </button>
+        <p>Muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango.</p>
+      </div>
 
       <p className="notice" id="notice" hidden />
       <p className="status" id="status">

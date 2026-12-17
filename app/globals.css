@@ -191,22 +191,73 @@ button:disabled { opacity: 0.65; cursor: wait; }
 .day {
   border-left: 1px solid #eee7dc;
   text-align: center;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
   padding-top: 18px;
+  overflow: visible;
 }
 
 .day.weekend { background: var(--weekend); }
 .day.today { background: var(--today); }
 
-.month {
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  margin: 0 0 14px;
+}
+
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.filters input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  padding: 10px 12px;
+}
+
+.filters p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 36rem;
+}
+
+.month-row {
+  display: flex;
   position: absolute;
-  left: 8px;
-  top: 4px;
+  top: 2px;
+  left: 0;
   z-index: 1;
+}
+
+.month-band {
+  box-sizing: border-box;
+  border-left: 1px solid #e4ddd2;
+}
+
+.month-label {
+  position: sticky;
+  left: 6px;
+  display: inline-block;
+  padding: 0 4px;
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
+  white-space: nowrap;
+  background: #f7f3ec;
 }
 
 .bar, .mark {
@@ -239,6 +290,8 @@ button:disabled { opacity: 0.65; cursor: wait; }
   .top { flex-direction: column; }
   .actions { align-items: stretch; width: 100%; }
   button { width: 100%; }
+  .filters { align-items: stretch; }
+  .filters label, .filters input { width: 100%; }
   h1 { font-size: 32px; }
 
   .desktop-gantt { display: none; }
