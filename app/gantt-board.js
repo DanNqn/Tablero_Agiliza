@@ -179,10 +179,57 @@ function formatStart(task) {
   return formatDay(task.start);
 }
 
+const ASANA_TAG_COLORS = new Set([
+  "dark-blue",
+  "dark-brown",
+  "dark-green",
+  "dark-orange",
+  "dark-pink",
+  "dark-purple",
+  "dark-red",
+  "dark-teal",
+  "dark-warm-gray",
+  "light-blue",
+  "light-green",
+  "light-orange",
+  "light-pink",
+  "light-purple",
+  "light-red",
+  "light-teal",
+  "light-warm-gray",
+  "light-yellow",
+  "red",
+  "orange",
+  "yellow-orange",
+  "yellow",
+  "yellow-green",
+  "green",
+  "blue-green",
+  "aqua",
+  "blue",
+  "indigo",
+  "purple",
+  "magenta",
+  "hot-pink",
+  "pink",
+  "cool-gray",
+]);
+
+function tagClass(color) {
+  if (typeof color !== "string") return "tag-neutral";
+  const key = color.trim().toLowerCase();
+  return ASANA_TAG_COLORS.has(key) ? `tag-${key}` : "tag-neutral";
+}
+
 function renderTags(task) {
-  const tags = Array.isArray(task.tags) ? task.tags.filter(Boolean) : [];
+  const tags = Array.isArray(task.tags) ? task.tags.filter((tag) => tag && tag.name) : [];
   if (!tags.length) return "";
-  return `<span class="tags">${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</span>`;
+  return `<span class="tags">${tags
+    .map((tag) => {
+      const color = typeof tag.color === "string" ? tag.color : "";
+      return `<span class="tag ${tagClass(tag.color)}" data-color="${escapeHtml(color)}">${escapeHtml(tag.name)}</span>`;
+    })
+    .join("")}</span>`;
 }
 
 function renderDesktop(project, days, start, sourceLabel, dayWidth) {
