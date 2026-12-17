@@ -1,0 +1,12 @@
+{
+  "name": "tablero-agiliza",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node --check server.mjs && node --check lib/board.mjs && node --check lib/asana.mjs && node --check lib/sample.mjs && node --check public/app.js"
+  }
+}

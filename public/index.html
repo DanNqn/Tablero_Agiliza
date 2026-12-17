@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tablero Gantt</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <p class="eyebrow">Fuera de Asana</p>
+        <h1>Tablero Gantt</h1>
+        <p class="lede">Proyectos con sus tareas, fechas de inicio y de entrega, y el responsable de cada una.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="reload">Volver a pedir los datos actuales</button>
+        <p class="stamp" id="stamp">Cargando…</p>
+      </div>
+    </header>
+
+    <p class="notice" id="notice" hidden></p>
+    <p class="status" id="status">Cargando el tablero…</p>
+    <p class="error" id="error" hidden></p>
+    <main id="board" hidden></main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
