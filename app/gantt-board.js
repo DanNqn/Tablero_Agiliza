@@ -176,9 +176,13 @@ function renderTrack(task, days, start, withNumbers, dayWidth) {
 }
 
 function formatStart(task) {
-  const date = formatDay(task.start);
-  if (!task.startFromCreation) return date;
-  return `${date}<span class="badge">Desde la creación</span>`;
+  return formatDay(task.start);
+}
+
+function renderTags(task) {
+  const tags = Array.isArray(task.tags) ? task.tags.filter(Boolean) : [];
+  if (!tags.length) return "";
+  return `<span class="tags">${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</span>`;
 }
 
 function renderDesktop(project, days, start, sourceLabel, dayWidth) {
@@ -190,7 +194,7 @@ function renderDesktop(project, days, start, sourceLabel, dayWidth) {
           const noDates = !task.start && !task.due;
           return `
             <div class="row">
-              <div class="task-name">${escapeHtml(task.name)}${noDates ? '<span class="badge">Sin fechas</span>' : ""}</div>
+              <div class="task-name">${escapeHtml(task.name)}${renderTags(task)}${noDates ? '<span class="badge">Sin fechas</span>' : ""}</div>
               <div>${escapeHtml(task.assignee || "Sin responsable")}</div>
               <div>${formatStart(task)}</div>
               <div>${formatDay(task.due)}</div>
@@ -223,6 +227,7 @@ function renderNarrow(project, days, start, dayWidth) {
       return `
         <article class="narrow-card">
           <h3>${escapeHtml(task.name)}</h3>
+          ${renderTags(task)}
           ${noDates ? '<span class="badge">Sin fechas</span>' : ""}
           <p><span>Responsable</span>${escapeHtml(task.assignee || "Sin responsable")}</p>
           <p><span>Inicio</span>${formatStart(task)}</p>
@@ -236,7 +241,7 @@ function renderNarrow(project, days, start, dayWidth) {
     .map(
       (task) => `
         <div class="narrow-row">
-          <div class="mini-name">${escapeHtml(task.name)}</div>
+          <div class="mini-name">${escapeHtml(task.name)}${renderTags(task)}</div>
           ${renderTrack(task, days, start, false, dayWidth)}
         </div>
       `
@@ -328,7 +333,7 @@ export default function GanttBoard() {
         ? `Desde ${fromMonth} en adelante`
         : "Todos los meses con tareas";
       status.hidden = false;
-      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText}. El Gantt muestra todos los meses del rango. Si falta la fecha de inicio, se usa la fecha de creación. Sin fecha de entrega no se dibuja la barra.`;
+      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText}. El Gantt muestra todos los meses del rango. Sin fecha de entrega no se dibuja la barra.`;
       renderBoard(board, boardData, fromMonth);
       board.hidden = false;
     }
