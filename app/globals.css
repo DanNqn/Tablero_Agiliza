@@ -273,7 +273,7 @@ button:disabled { opacity: 0.65; cursor: wait; }
   text-transform: uppercase;
 }
 
-.filters input,
+.filters input:not([type="checkbox"]),
 .filters select {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -289,6 +289,88 @@ button:disabled { opacity: 0.65; cursor: wait; }
   color: var(--muted);
   font-size: 13px;
   max-width: 36rem;
+}
+
+.tag-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tag-filter details {
+  position: relative;
+  min-width: 220px;
+}
+
+.tag-filter summary {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tag-filter summary::-webkit-details-marker { display: none; }
+
+.tag-options {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(28, 36, 48, 0.08);
+}
+
+.filters .tag-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: auto;
+  padding: 6px 4px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.filters .tag-option input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.tag-option .tag { margin: 0; }
+
+.tag-empty {
+  margin: 0;
+  padding: 6px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .month-row {
@@ -347,7 +429,9 @@ button:disabled { opacity: 0.65; cursor: wait; }
   .actions { align-items: stretch; width: 100%; }
   button { width: 100%; }
   .filters { align-items: stretch; }
-  .filters label, .filters input, .filters select { width: 100%; }
+  .filters label, .filters input:not([type="checkbox"]), .filters select, .tag-filter, .tag-filter details, .tag-filter summary { width: 100%; }
+  .filters .tag-option { width: 100%; }
+  .tag-options { position: static; margin-top: 6px; box-shadow: none; }
   h1 { font-size: 32px; }
 
   .desktop-gantt { display: none; }

@@ -97,15 +97,51 @@ function taskMatchesAssignee(task, assignee) {
   return name === assignee;
 }
 
-function filterProjects(projects, fromMonth, assignee) {
+function taskTagNames(task) {
+  if (!Array.isArray(task.tags)) return [];
+  return task.tags
+    .map((tag) => (typeof tag?.name === "string" ? tag.name.trim() : ""))
+    .filter(Boolean);
+}
+
+function taskMatchesTags(task, selectedTags) {
+  if (!selectedTags || !selectedTags.length) return true;
+  const names = new Set(taskTagNames(task));
+  return selectedTags.some((name) => names.has(name));
+}
+
+function filterProjects(projects, fromMonth, assignee, selectedTags) {
   return projects
     .map((project) => ({
       ...project,
       tasks: (project.tasks || []).filter(
-        (task) => taskVisible(task, fromMonth) && taskMatchesAssignee(task, assignee)
+        (task) =>
+          taskVisible(task, fromMonth) &&
+          taskMatchesAssignee(task, assignee) &&
+          taskMatchesTags(task, selectedTags)
       ),
     }))
     .filter((project) => project.tasks.length > 0);
+}
+
+function collectTags(projects) {
+  const byName = new Map();
+  for (const project of projects || []) {
+    for (const task of project.tasks || []) {
+      for (const tag of Array.isArray(task.tags) ? task.tags : []) {
+        const name = typeof tag?.name === "string" ? tag.name.trim() : "";
+        if (!name) continue;
+        const color = typeof tag?.color === "string" && tag.color.trim() ? tag.color.trim() : null;
+        const previous = byName.get(name);
+        if (!previous) {
+          byName.set(name, { name, color });
+        } else if (!previous.color && color) {
+          byName.set(name, { name, color });
+        }
+      }
+    }
+  }
+  return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name, "es"));
 }
 
 function collectAssignees(projects) {
@@ -119,11 +155,25 @@ function collectAssignees(projects) {
   return [...names].sort((left, right) => left.localeCompare(right, "es"));
 }
 
-function emptyFilterMessage(fromMonth, assignee) {
-  if (fromMonth && assignee && assignee !== "all") {
+function emptyFilterMessage(fromMonth, assignee, selectedTags) {
+  const hasAssignee = assignee && assignee !== "all";
+  const hasTags = selectedTags.length > 0;
+  if (hasTags && fromMonth && hasAssignee) {
+    return "No hay tareas con esos filtros desde ese mes en adelante.";
+  }
+  if (hasTags && hasAssignee) {
+    return "No hay tareas de ese responsable con esas etiquetas.";
+  }
+  if (hasTags && fromMonth) {
+    return "No hay tareas con esas etiquetas desde ese mes en adelante.";
+  }
+  if (hasTags) {
+    return "No hay tareas con esas etiquetas.";
+  }
+  if (fromMonth && hasAssignee) {
     return "No hay tareas de ese responsable desde ese mes en adelante.";
   }
-  if (assignee && assignee !== "all") {
+  if (hasAssignee) {
     return "No hay tareas de ese responsable.";
   }
   return "No hay tareas desde ese mes en adelante.";
@@ -349,8 +399,8 @@ function renderNarrow(project, days, start, dayWidth) {
   `;
 }
 
-function renderBoard(board, data, fromMonth, assignee) {
-  const projects = filterProjects(data.projects || [], fromMonth, assignee);
+function renderBoard(board, data, fromMonth, assignee, selectedTags) {
+  const projects = filterProjects(data.projects || [], fromMonth, assignee, selectedTags);
   const range = collectRange(projects.length ? projects : data.projects || [], fromMonth);
   const days = daysBetween(range.start, range.end);
 
@@ -359,7 +409,7 @@ function renderBoard(board, data, fromMonth, assignee) {
   board.style.setProperty("--day", `${dayWidth}px`);
 
   if (!projects.length) {
-    board.innerHTML = `<p class="empty">${escapeHtml(emptyFilterMessage(fromMonth, assignee))}</p>`;
+    board.innerHTML = `<p class="empty">${escapeHtml(emptyFilterMessage(fromMonth, assignee, selectedTags))}</p>`;
     return;
   }
 
@@ -399,6 +449,8 @@ export default function GanttBoard() {
     const fromMonthInput = root.querySelector("#from-month");
     const clearMonth = root.querySelector("#clear-month");
     const assigneeSelect = root.querySelector("#assignee");
+    const tagOptions = root.querySelector("#tag-options");
+    const tagSummary = root.querySelector("#tag-summary");
     let boardData = null;
 
     function currentMonth() {
@@ -407,6 +459,16 @@ export default function GanttBoard() {
 
     function currentAssignee() {
       return assigneeSelect.value || "all";
+    }
+
+    function currentTags() {
+      return [...tagOptions.querySelectorAll("input[type=checkbox]:checked")].map((input) => input.value);
+    }
+
+    function tagFilterLabel(selectedTags) {
+      if (!selectedTags.length) return "Todas las etiquetas";
+      if (selectedTags.length === 1) return selectedTags[0];
+      return `${selectedTags.length} etiquetas`;
     }
 
     function assigneeLabel(assignee) {
@@ -444,19 +506,56 @@ export default function GanttBoard() {
       }
     }
 
+    function fillTags(projects) {
+      const previous = new Set(currentTags());
+      const tags = collectTags(projects);
+      tagOptions.replaceChildren();
+
+      if (!tags.length) {
+        const empty = document.createElement("p");
+        empty.className = "tag-empty";
+        empty.textContent = "No hay etiquetas en los datos actuales.";
+        tagOptions.append(empty);
+        tagSummary.textContent = "Todas las etiquetas";
+        return;
+      }
+
+      for (const tag of tags) {
+        const option = document.createElement("label");
+        option.className = "tag-option";
+
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = tag.name;
+        input.checked = previous.has(tag.name);
+
+        const chip = document.createElement("span");
+        chip.className = `tag ${tagClass(tag.color)}`;
+        chip.dataset.color = tag.color || "";
+        chip.textContent = tag.name;
+
+        option.append(input, chip);
+        tagOptions.append(option);
+      }
+
+      tagSummary.textContent = tagFilterLabel(currentTags());
+    }
+
     function showBoard() {
       if (!boardData) return;
       const fromMonth = currentMonth();
       const assignee = currentAssignee();
-      const projects = filterProjects(boardData.projects || [], fromMonth, assignee);
+      const selectedTags = currentTags();
+      const projects = filterProjects(boardData.projects || [], fromMonth, assignee, selectedTags);
       const count = projects.length;
       const taskCount = projects.reduce((sum, project) => sum + project.tasks.length, 0);
       const rangeText = fromMonth
         ? `Desde ${fromMonth} en adelante`
         : "Todos los meses con tareas";
+      tagSummary.textContent = tagFilterLabel(selectedTags);
       status.hidden = false;
-      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText} · ${assigneeLabel(assignee)}. El Gantt muestra todos los meses del rango. Sin fecha de entrega no se dibuja la barra.`;
-      renderBoard(board, boardData, fromMonth, assignee);
+      status.textContent = `${count} ${count === 1 ? "proyecto" : "proyectos"} · ${taskCount} ${taskCount === 1 ? "tarea" : "tareas"} · ${rangeText} · ${assigneeLabel(assignee)} · ${tagFilterLabel(selectedTags)}. El Gantt muestra todos los meses del rango. Sin fecha de entrega no se dibuja la barra.`;
+      renderBoard(board, boardData, fromMonth, assignee, selectedTags);
       board.hidden = false;
     }
 
@@ -482,6 +581,7 @@ export default function GanttBoard() {
 
         boardData = data;
         fillAssignees(boardData.projects || []);
+        fillTags(boardData.projects || []);
         showBoard();
       } catch (error) {
         board.hidden = true;
@@ -496,6 +596,7 @@ export default function GanttBoard() {
 
     const onMonth = () => showBoard();
     const onAssignee = () => showBoard();
+    const onTags = () => showBoard();
     const onClear = () => {
       fromMonthInput.value = "";
       showBoard();
@@ -504,6 +605,7 @@ export default function GanttBoard() {
     reloadButton.addEventListener("click", loadBoard);
     fromMonthInput.addEventListener("change", onMonth);
     assigneeSelect.addEventListener("change", onAssignee);
+    tagOptions.addEventListener("change", onTags);
     clearMonth.addEventListener("click", onClear);
     loadBoard();
 
@@ -511,6 +613,7 @@ export default function GanttBoard() {
       reloadButton.removeEventListener("click", loadBoard);
       fromMonthInput.removeEventListener("change", onMonth);
       assigneeSelect.removeEventListener("change", onAssignee);
+      tagOptions.removeEventListener("change", onTags);
       clearMonth.removeEventListener("click", onClear);
     };
   }, []);
@@ -550,7 +653,14 @@ export default function GanttBoard() {
             <option value="none">Tareas sin responsable</option>
           </select>
         </label>
-        <p>Daniel, elegí un mes, un responsable, o los dos. Los responsables salen de los datos actuales. El mes muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango. No se muestran los proyectos en espera, finalizados o descartados. Si un proyecto no tiene estado, sigue visible.</p>
+        <div className="tag-filter">
+          <span>Etiquetas</span>
+          <details id="tag-filter">
+            <summary id="tag-summary">Todas las etiquetas</summary>
+            <div id="tag-options" className="tag-options" />
+          </details>
+        </div>
+        <p>Daniel, elegí un mes, un responsable, etiquetas, o varios a la vez. Si no elegís etiquetas, se ven todas las tareas. Si elegís una o más, se muestra una tarea cuando tiene al menos una de esas etiquetas. Los responsables y las etiquetas salen de los datos actuales. El mes muestra las tareas que llegan a ese mes o siguen después. El Gantt abre todos los meses del rango. No se muestran los proyectos en espera, finalizados o descartados. Si un proyecto no tiene estado, sigue visible.</p>
       </div>
 
       <p className="notice" id="notice" hidden />
